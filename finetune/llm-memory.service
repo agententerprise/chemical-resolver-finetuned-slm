@@ -1,0 +1,13 @@
+[Unit]
+Description=LLM Memory - 1660 Qwen 4B MTP (port 8081)
+After=network.target
+
+[Service]
+Type=simple
+User=avinash
+ExecStart=/home/avinash/Documents/Avi-Work/Enterprise-Use-Cases/REACH-Compliance-AI-Assistant/finetune/start-llm-memory.sh
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

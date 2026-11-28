@@ -20,34 +20,45 @@ def check_substance(conn: sqlite3.Connection, ec_no: str, cas_no: str | None) ->
 
     Primary key is EC number; CAS is used as a secondary probe when the
     EC lookup comes back empty (some BOMs carry CAS-only identities).
+
+    The ingest stores the placeholder '-' for "no number". That is not a
+    real key — probing with it would match every other numberless
+    substance, so normalize it to None and skip probes with no usable key.
     """
-    svhc = _one(
-        conn,
-        """
-        SELECT s.ec_no, s.cas_no, s.name, e.reason, e.date_inclusion, e.decision
-        FROM svhc_entries e JOIN substances s ON s.id = e.substance_id
-        WHERE s.ec_no = ?
-        """,
-        (ec_no,),
-    )
-    a14 = _one(
-        conn,
-        """
-        SELECT s.ec_no, s.cas_no, s.name, e.entry_no, e.date_inclusion, e.conditions
-        FROM annex14_entries e JOIN substances s ON s.id = e.substance_id
-        WHERE s.ec_no = ?
-        """,
-        (ec_no,),
-    )
-    a17 = _many(
-        conn,
-        """
-        SELECT s.ec_no, s.cas_no, s.name, e.entry_no, e.conditions, e.first_published
-        FROM annex17_entries e JOIN substances s ON s.id = e.substance_id
-        WHERE s.ec_no = ?
-        """,
-        (ec_no,),
-    )
+    ec_no = None if ec_no in (None, "-") else ec_no
+    cas_no = None if cas_no in (None, "-") else cas_no
+
+    svhc = a14 = None
+    a17: list[dict] = []
+
+    if ec_no:
+        svhc = _one(
+            conn,
+            """
+            SELECT s.ec_no, s.cas_no, s.name, e.reason, e.date_inclusion, e.decision
+            FROM svhc_entries e JOIN substances s ON s.id = e.substance_id
+            WHERE s.ec_no = ?
+            """,
+            (ec_no,),
+        )
+        a14 = _one(
+            conn,
+            """
+            SELECT s.ec_no, s.cas_no, s.name, e.entry_no, e.date_inclusion, e.conditions
+            FROM annex14_entries e JOIN substances s ON s.id = e.substance_id
+            WHERE s.ec_no = ?
+            """,
+            (ec_no,),
+        )
+        a17 = _many(
+            conn,
+            """
+            SELECT s.ec_no, s.cas_no, s.name, e.entry_no, e.conditions, e.first_published
+            FROM annex17_entries e JOIN substances s ON s.id = e.substance_id
+            WHERE s.ec_no = ?
+            """,
+            (ec_no,),
+        )
 
     if svhc is None and a14 is None and not a17 and cas_no:
         # CAS-only fallback probe

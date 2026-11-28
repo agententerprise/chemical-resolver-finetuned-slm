@@ -24,8 +24,8 @@ from pathlib import Path
 
 from openai import OpenAI
 
-TEACHER_URL = "http://127.0.0.1:8080/v1"
-TEACHER_MODEL = "/media/avinash/WindowsSSD/llms/ATX-Swift-1.5-Qwen3.8-27B-Uncensored-IQ4_XS-M.gguf"
+TEACHER_URL = "http://127.0.0.1:8081/v1"  # 4B on the 1660 (default); 27B on :8080 for spot-checks
+TEACHER_MODEL = "Qwen3.5-4B"
 
 SYSTEM_PROMPT = """You are a REACH substance identification expert.
 Given a substance name (possibly noisy, abbreviated, or a synonym),
@@ -81,6 +81,8 @@ def main() -> int:
     ap.add_argument("--batch", type=int, default=25, help="names per teacher call")
     ap.add_argument("--limit", type=int, default=0, help="only process first N names (0 = all)")
     ap.add_argument("--resume", action="store_true", help="skip names already in --out")
+    ap.add_argument("--url", default=TEACHER_URL, help="teacher server base URL")
+    ap.add_argument("--model", default=TEACHER_MODEL, help="teacher model name")
     args = ap.parse_args()
 
     conn = sqlite3.connect(args.db)
@@ -97,7 +99,7 @@ def main() -> int:
         }
         print(f"resuming: {len(done)} already done")
 
-    client = OpenAI(base_url=TEACHER_URL, api_key="local")
+    client = OpenAI(base_url=args.url, api_key="local")
     out_f = open(args.out, "a" if args.resume else "w", encoding="utf-8")
 
     ok = fail = 0
@@ -114,7 +116,7 @@ def main() -> int:
         )
         try:
             resp = client.chat.completions.create(
-                model=TEACHER_MODEL,
+                model=args.model,
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": user_msg},

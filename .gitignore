@@ -2,6 +2,7 @@
 __pycache__/
 *.pyc
 .venv/
+.pytest_cache/
 
 # Models & training artifacts (too big for git — use HF Hub / GGUF releases)
 finetune/models/
@@ -14,6 +15,16 @@ finetune/unsloth_compiled_cache/
 # (regenerate with generate_data.py)
 finetune/data/train.jsonl
 finetune/data/train_verified.jsonl
+finetune/data/raw/
+finetune/data/*.csv
+finetune/data/*.jsonl
+finetune/data/*.xlsx
+finetune/data/*.log
+
+# Logs
+*.log
+finetune/run/
 
 # OS
 .DS_Store
+.context/compound-engineering/

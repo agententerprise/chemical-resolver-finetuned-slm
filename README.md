@@ -1,72 +1,124 @@
-# REACH Compliance - AI Assistant
+# REACH Compliance — AI Assistant
 
-Check your product compositions against EU REACH regulatory lists in seconds — with citations.
+Check product compositions against EU REACH regulatory lists in seconds — SVHC, authorisation, restrictions — with citations. Fully on-prem.
 
-Given a product Bill of Materials (substances, concentrations, volumes), the assistant tells you:
+## What it does
 
-- which substances are on the **SVHC Candidate List** and whether the 0.1% article threshold is exceeded
-- which require **authorisation** (Annex XIV)
-- which are **restricted** (Annex XVII) — with the restriction condition quoted
-- which items need **human review** (the assistant abstains rather than guess)
+Given a chemical substance name, the model returns:
+- **EC number** (European Community number)
+- **CAS number** (Chemical Abstracts Service number)
+- **Confidence score** (high / medium / low)
 
-Every finding carries a citation to the exact ECHA list entry. The assistant runs fully on-prem — your composition data never leaves your machine.
+The model is a fine-tuned Qwen3 4B, trained on 7,450 substance-to-identifier mappings. It runs on llama.cpp, needs ~6GB GPU memory, and exposes an OpenAI-compatible API.
 
-## The model
+## Quick start
 
-The assistant is built on a fine-tuned [Qwen3 4B](https://huggingface.co) for chemical substance identification, quantized to run on a 6GB GPU.
+### Prerequisites
+- NVIDIA GPU with 6GB+ VRAM (tested on RTX 3090)
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) with `llama-server`
+- The GGUF model file (see [Model](#model) section)
 
-- Model: `[Hugging Face — coming soon]`
-- Runtime: [llama.cpp](https://github.com/ggml-org/llama.cpp) `llama-server`, 8K context
-
-## Install
-
-```bash
-git clone https://github.com/agententerprise/reach-compliance-ai-assistant
-cd reach-compliance-ai-assistant
-pip install -e .
-```
-
-The ECHA regulatory lists (SVHC, Annex XIV, Annex XVII) are included as a
-local SQLite database — no download step, no API keys.
-
-## Usage
+### Start the server
 
 ```bash
-# with the local model
-python -m reach check bom.csv --db data/reach.db \
-  --model http://127.0.0.1:8080 --out report.md
-
-# without a GPU (deterministic core only, IDs supplied)
-python -m reach check bom.csv --db data/reach.db \
-  --resolver stub --ids bom_ids.csv --out report.md
+llama-server \
+  -m reach-4b-lora-merged-q4_k_m.gguf \
+  -ngl 99 \
+  -c 16000 \
+  -p 8084
 ```
 
-Input CSV format:
+### Query the model
 
-```csv
-name,conc_pct,volume_t,use
-Titanium Dioxide,12.0,500,article
+```bash
+curl http://localhost:8084/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "reach-4b",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Identify this substance: Ammonium selenite"
+      }
+    ],
+    "max_tokens": 100
+  }'
 ```
 
-`use` is one of `article`, `mixture`, `substance`. Output is a Markdown
-report (and `--json` for machine-readable results) with per-substance
-findings, obligations, citations, and a needs-review section.
+Expected response:
+```json
+{
+  "ec_no": "231-983-6",
+  "cas_no": "7783-19-9",
+  "confidence": "high"
+}
+```
 
-## Example
+## Model
 
-See `demos/` for a sample BOM and the report it produces.
+| Quantization | Size | Accuracy (smoke test) |
+|---|---|---|
+| F16 | 8.06 GB | 22/25 (88%) |
+| Q8_0 | 4.08 GB | 22/25 (88%) |
+| Q4_K_M | 2.38 GB | 21/25 (84%) |
 
-## Scope
+The Q4_K_M quantization is the recommended default — 70% smaller than F16 with minimal accuracy loss.
 
-This release covers SVHC communication duties, Annex XIV authorisation, and
-Annex XVII restriction flags. Not included: registration tonnage tiers,
-C&L classification/labeling, and evaluation of Annex XVII use-specific
-conditions (restricted entries are flagged with the condition text quoted
-for your review).
+Model files are available as [GitHub Releases](https://github.com/agententerprise/reach-compliance-ai-assistant/releases).
 
-## Data
+## Training
 
-ECHA open data, versions pinned in `data/VERSIONS.md`.
+The model was fine-tuned from Qwen3-4B-Instruct-2507 using LoRA (rank 128) on 7,450 substance name → EC/CAS mappings.
+
+Key training details:
+- **Base model:** Qwen3-4B-Instruct-2507
+- **Method:** LoRA (rank 128, alpha 256)
+- **Training pairs:** 7,450
+- **Epochs:** ~10
+- **Final loss:** 0.2079
+- **GPU:** NVIDIA RTX 3090 (24GB)
+
+Training scripts and data generation pipelines are in `finetune/`.
+
+### Data
+
+Training data was generated from ECHA open data (SVHC Candidate List, Annex XIV, Annex XVII). The `finetune/generate_data.py` script creates the base mappings, and `generate_variants.py` / `generate_negatives.py` add name variants and negative examples.
+
+## Project structure
+
+```
+├── src/reach/          # Python package (check, scan modules)
+├── finetune/           # Training scripts, data generation, model conversion
+│   ├── train.py        # LoRA fine-tuning script
+│   ├── merge_lora.py   # Merge LoRA adapter into base model
+│   ├── smoke_test.py   # Accuracy evaluation
+│   ├── generate_data.py
+│   ├── generate_variants.py
+│   ├── generate_negatives.py
+│   └── start-llm-inference.sh  # Systemd service script
+├── data/               # ECHA regulatory data (SQLite)
+├── eval/               # Evaluation scripts
+├── tests/              # Unit tests
+└── docs/               # Documentation
+```
+
+## Systemd service
+
+For production use, the model server runs as a systemd service:
+
+```bash
+sudo cp finetune/llm-inference.service /etc/systemd/system/
+sudo systemctl enable llm-inference
+sudo systemctl start llm-inference
+```
+
+The service starts `llama-server` on port 8084 with GPU offloading.
+
+## Limitations
+
+- The model only knows substances in its training set (7,450 mappings). Unknown substances return low confidence or abstain.
+- Some chemical names are ambiguous (e.g., "Tin alloy" can refer to multiple compounds). The model returns the most common match.
+- This is a first-pass identifier, not a replacement for regulatory expert review.
 
 ## License
 

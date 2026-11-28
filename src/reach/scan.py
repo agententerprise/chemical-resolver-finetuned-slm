@@ -69,7 +69,13 @@ def scan_row(conn: sqlite3.Connection, resolver: Resolver, row: BomRow) -> Artic
     hits = check_substance(conn, res.ec_no, res.cas_no)
     obligations = derive_obligations(hits, row.concentration_pct)
 
-    needs_review = res.confidence == Confidence.MEDIUM
+    # A name match with no EC/CAS identity was never actually checked
+    # against the lists — flag it rather than reporting it as clean.
+    has_identity = bool(
+        (res.ec_no and res.ec_no != "-") or (res.cas_no and res.cas_no != "-")
+    )
+
+    needs_review = res.confidence == Confidence.MEDIUM or not has_identity
     reason = (
         "resolution confidence is medium — verify the matched identity"
         if needs_review
