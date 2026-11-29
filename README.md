@@ -1,6 +1,6 @@
-# Chemical ID Resolver: Fine-Tuned LLM
+# Chemical ID Resolver: Fine-Tuned SLM
 
-A fine-tuned Qwen3 4B that resolves chemical names to EC/CAS identifiers in seconds. The first step in REACH compliance. Fully on-prem.
+A fine-tuned Qwen3 4B small language model (SLM) that resolves chemical names to EC/CAS identifiers in seconds. The first step in REACH compliance. Fully on-prem.
 
 **Website:** [agententerprise.github.io](https://agententerprise.github.io)
 
