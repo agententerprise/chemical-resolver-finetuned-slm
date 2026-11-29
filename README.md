@@ -1,6 +1,8 @@
-# REACH Compliance — AI Assistant
+# Chemical ID Resolver: Fine-Tuned LLM
 
-Check product compositions against EU REACH regulatory lists in seconds — SVHC, authorisation, restrictions — with citations. Fully on-prem.
+A fine-tuned Qwen3 4B that resolves chemical names to EC/CAS identifiers in seconds. The first step in REACH compliance. Fully on-prem.
+
+**Website:** [agententerprise.github.io](https://agententerprise.github.io)
 
 ## What it does
 
